@@ -750,6 +750,11 @@ void alac_decode_frame(alac_file *alac,
             /* now read the number of samples,
              * as a 32bit integer */
             outputsamples = readbits(alac, 32);
+            if ((uint32_t)outputsamples > alac->setinfo_max_samples_per_frame)
+            {
+                *outputsize = 0;
+                return;
+            }
             *outputsize = outputsamples * alac->bytespersample;
         }
 
@@ -927,6 +932,11 @@ void alac_decode_frame(alac_file *alac,
             /* now read the number of samples,
              * as a 32bit integer */
             outputsamples = readbits(alac, 32);
+            if ((uint32_t)outputsamples > alac->setinfo_max_samples_per_frame)
+            {
+                *outputsize = 0;
+                return;
+            }
             *outputsize = outputsamples * alac->bytespersample;
         }
 
