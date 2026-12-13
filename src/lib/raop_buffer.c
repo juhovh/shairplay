@@ -105,6 +105,9 @@ get_fmtp_info(ALACSpecificConfig *config, const char *fmtp)
 	if (config->frameLength < 1 || config->frameLength > 4096) {
 		return -4;
 	}
+	if (config->kb > 30) {
+		return -5;
+	}
 	if (config->bitDepth != 16) {
 		return -2;
 	}
