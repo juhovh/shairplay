@@ -268,6 +268,8 @@ static int count_leading_zeros(int32_t input)
  */
 static int count_leading_zeros(int input)
 {
+    if (!input)
+        return 32;
     return __builtin_clz(input);
 }
 #elif defined(_MSC_VER) && defined(_M_IX86)
