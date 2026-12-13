@@ -453,7 +453,14 @@ static void entropy_rice_decode(alac_file* alac,
     }
 }
 
-#define SIGN_EXTENDED32(val, bits) ((val << (32 - bits)) >> (32 - bits))
+static int32_t sign_extended32(uint32_t val, int bits)
+{
+    if (bits < 1 || bits > 32)
+        return val;
+    return (int32_t)(val << (32 - bits)) >> (32 - bits);
+}
+
+#define SIGN_EXTENDED32(val, bits) sign_extended32((val), (bits))
 
 #define SIGN_ONLY(v) \
                      ((v < 0) ? (-1) : \
