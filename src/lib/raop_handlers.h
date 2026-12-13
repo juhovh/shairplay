@@ -319,6 +319,7 @@ raop_handler_get_parameter(raop_conn_t *conn,
 				const char volume[] = "volume: 0.000000\r\n";
 
 				http_response_add_header(response, "Content-Type", "text/parameters");
+				free(*response_data);
 				*response_data = strdup(volume);
 				if (*response_data) {
 					*response_datalen = strlen(*response_data);
