@@ -207,7 +207,8 @@ raop_handler_announce(raop_conn_t *conn,
 			raop_rtp_destroy(conn->raop_rtp);
 			conn->raop_rtp = NULL;
 		}
-		if (aeskeylen == sizeof(aeskey) && aesivlen == sizeof(aesiv)) {
+		if (remotestr && rtpmapstr && fmtpstr &&
+		    aeskeylen == sizeof(aeskey) && aesivlen == sizeof(aesiv)) {
 			conn->raop_rtp = raop_rtp_init(conn->raop->logger, &conn->raop->callbacks,
 						       remotestr, rtpmapstr, fmtpstr, aeskey, aesiv);
 		}
