@@ -102,6 +102,9 @@ get_fmtp_info(ALACSpecificConfig *config, const char *fmtp)
 	config->sampleRate = intarr[11];
 
 	/* Validate supported audio types */
+	if (config->frameLength < 1 || config->frameLength > 4096) {
+		return -4;
+	}
 	if (config->bitDepth != 16) {
 		return -2;
 	}
