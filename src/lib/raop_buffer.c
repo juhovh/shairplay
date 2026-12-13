@@ -282,9 +282,9 @@ raop_buffer_queue(raop_buffer_t *raop_buffer, unsigned char *data, unsigned shor
 	entry->flags = data[0];
 	entry->type = data[1];
 	entry->seqnum = seqnum;
-	entry->timestamp = (data[4] << 24) | (data[5] << 16) |
+	entry->timestamp = ((uint32_t)data[4] << 24) | (data[5] << 16) |
 	                   (data[6] << 8) | data[7];
-	entry->ssrc = (data[8] << 24) | (data[9] << 16) |
+	entry->ssrc = ((uint32_t)data[8] << 24) | (data[9] << 16) |
 	              (data[10] << 8) | data[11];
 	entry->available = 1;
 
