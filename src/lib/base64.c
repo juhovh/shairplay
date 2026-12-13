@@ -72,7 +72,7 @@ base64_init(const char *charlist, int use_padding, int skip_spaces)
 	if (!base64) {
 		return NULL;
 	}
-	strncpy(base64->charlist, charlist, sizeof(base64->charlist)-1);
+	memcpy(base64->charlist, charlist, sizeof(base64->charlist)-1);
 	base64->use_padding = use_padding;
 	base64->skip_spaces = skip_spaces;
 
