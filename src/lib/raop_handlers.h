@@ -207,7 +207,8 @@ raop_handler_announce(raop_conn_t *conn,
 			raop_rtp_destroy(conn->raop_rtp);
 			conn->raop_rtp = NULL;
 		}
-		if (aeskeylen == sizeof(aeskey) && aesivlen == sizeof(aesiv)) {
+		if (remotestr && rtpmapstr && fmtpstr &&
+		    aeskeylen == sizeof(aeskey) && aesivlen == sizeof(aesiv)) {
 			conn->raop_rtp = raop_rtp_init(conn->raop->logger, &conn->raop->callbacks,
 						       remotestr, rtpmapstr, fmtpstr, aeskey, aesiv);
 		}
@@ -244,7 +245,9 @@ raop_handler_setup(raop_conn_t *conn,
 	}
 
 	transport = http_request_get_header(request, "Transport");
-	assert(transport);
+	if (!transport) {
+		return;
+	}
 
 	logger_log(conn->raop->logger, LOGGER_INFO, "Transport: %s", transport);
 	use_udp = strncmp(transport, "RTP/AVP/TCP", 11);
@@ -316,6 +319,7 @@ raop_handler_get_parameter(raop_conn_t *conn,
 				const char volume[] = "volume: 0.000000\r\n";
 
 				http_response_add_header(response, "Content-Type", "text/parameters");
+				free(*response_data);
 				*response_data = strdup(volume);
 				if (*response_data) {
 					*response_datalen = strlen(*response_data);

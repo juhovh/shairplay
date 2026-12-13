@@ -311,7 +311,11 @@ rsakey_decrypt(rsakey_t *rsakey, unsigned char *dst, int dstlen, const char *b64
 
 	memset(buffer, 0, sizeof(buffer));
 	inputlen = base64_decode(rsakey->base64, &input, b64input, strlen(b64input));
-	if (inputlen < 0 || inputlen > rsakey->keylen) {
+	if (inputlen < 0) {
+		return -2;
+	}
+	if (inputlen > rsakey->keylen) {
+		free(input);
 		return -2;
 	}
 	memcpy(buffer+rsakey->keylen-inputlen, input, inputlen);

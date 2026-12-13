@@ -135,15 +135,31 @@ void alac_set_info(alac_file *alac, char *inputbuffer)
 
 /* stream reading */
 
+/* returns the input byte at offset, or 0 past the end of the input */
+static unsigned char input_byte(alac_file *alac, int offset)
+{
+    if (alac->input_buffer_end - alac->input_buffer <= offset)
+        return 0;
+    return alac->input_buffer[offset];
+}
+
+/* advances the input by bytes, but not past its end */
+static void input_advance(alac_file *alac, int bytes)
+{
+    if (bytes > alac->input_buffer_end - alac->input_buffer)
+        bytes = alac->input_buffer_end - alac->input_buffer;
+    alac->input_buffer += bytes;
+}
+
 /* supports reading 1 to 16 bits, in big endian format */
 static uint32_t readbits_16(alac_file *alac, int bits)
 {
     uint32_t result;
     int new_accumulator;
 
-    result = (alac->input_buffer[0] << 16) |
-             (alac->input_buffer[1] << 8) |
-             (alac->input_buffer[2]);
+    result = (input_byte(alac, 0) << 16) |
+             (input_byte(alac, 1) << 8) |
+             (input_byte(alac, 2));
 
     /* shift left by the number of bits we've already read,
      * so that the top 'n' bits of the 24 bits we read will
@@ -159,7 +175,7 @@ static uint32_t readbits_16(alac_file *alac, int bits)
     new_accumulator = (alac->input_buffer_bitaccumulator + bits);
 
     /* increase the buffer pointer if we've read over n bytes. */
-    alac->input_buffer += (new_accumulator >> 3);
+    input_advance(alac, new_accumulator >> 3);
 
     /* and the remainder goes back into the bit accumulator */
     alac->input_buffer_bitaccumulator = (new_accumulator & 7);
@@ -171,6 +187,9 @@ static uint32_t readbits_16(alac_file *alac, int bits)
 static uint32_t readbits(alac_file *alac, int bits)
 {
     int32_t result = 0;
+
+    if (bits <= 0)
+        return 0;
 
     if (bits > 16)
     {
@@ -189,7 +208,7 @@ static int readbit(alac_file *alac)
     int result;
     int new_accumulator;
 
-    result = alac->input_buffer[0];
+    result = input_byte(alac, 0);
 
     result = result << alac->input_buffer_bitaccumulator;
 
@@ -197,7 +216,7 @@ static int readbit(alac_file *alac)
 
     new_accumulator = (alac->input_buffer_bitaccumulator + 1);
 
-    alac->input_buffer += (new_accumulator / 8);
+    input_advance(alac, new_accumulator / 8);
 
     alac->input_buffer_bitaccumulator = (new_accumulator % 8);
 
@@ -207,6 +226,13 @@ static int readbit(alac_file *alac)
 static void unreadbits(alac_file *alac, int bits)
 {
     int new_accumulator = (alac->input_buffer_bitaccumulator - bits);
+
+    if ((new_accumulator >> 3) < alac->input_buffer_start - alac->input_buffer)
+    {
+        alac->input_buffer = alac->input_buffer_start;
+        alac->input_buffer_bitaccumulator = 0;
+        return;
+    }
 
     alac->input_buffer += (new_accumulator >> 3);
 
@@ -242,6 +268,8 @@ static int count_leading_zeros(int32_t input)
  */
 static int count_leading_zeros(int input)
 {
+    if (!input)
+        return 32;
     return __builtin_clz(input);
 }
 #elif defined(_MSC_VER) && defined(_M_IX86)
@@ -379,18 +407,18 @@ static void entropy_rice_decode(alac_file* alac,
         // note: don't use rice_kmodifier_mask here (set mask to 0xFFFFFFFF)
         decodedValue = entropy_decode_value(alac, readSampleSize, k, 0xFFFFFFFF);
 
-        decodedValue += signModifier;
-        finalValue = (decodedValue + 1) / 2; // inc by 1 and shift out sign bit
+        decodedValue = (uint32_t)decodedValue + signModifier;
+        finalValue = ((uint32_t)decodedValue + 1) >> 1; // inc by 1 and shift out sign bit
         if (decodedValue & 1) // the sign is stored in the low bit
-            finalValue *= -1;
+            finalValue = 0u - (uint32_t)finalValue;
 
         outputBuffer[outputCount] = finalValue;
 
         signModifier = 0;
 
         // update history
-        history += (decodedValue * rice_historymult)
-                - ((history * rice_historymult) >> 9);
+        history = (uint32_t)history + (uint32_t)decodedValue * rice_historymult
+                - (((uint32_t)history * rice_historymult) >> 9);
 
         if (decodedValue > 0xFFFF)
             history = 0xFFFF;
@@ -407,6 +435,9 @@ static void entropy_rice_decode(alac_file* alac,
             // note: blockSize is always 16bit
             blockSize = entropy_decode_value(alac, 16, k, rice_kmodifier_mask);
 
+            if (blockSize > outputSize - outputCount - 1)
+                blockSize = outputSize - outputCount - 1;
+
             // got blockSize 0s
             if (blockSize > 0)
             {
@@ -422,7 +453,14 @@ static void entropy_rice_decode(alac_file* alac,
     }
 }
 
-#define SIGN_EXTENDED32(val, bits) ((val << (32 - bits)) >> (32 - bits))
+static int32_t sign_extended32(uint32_t val, int bits)
+{
+    if (bits < 1 || bits > 32)
+        return val;
+    return (int32_t)(val << (32 - bits)) >> (32 - bits);
+}
+
+#define SIGN_EXTENDED32(val, bits) sign_extended32((val), (bits))
 
 #define SIGN_ONLY(v) \
                      ((v < 0) ? (-1) : \
@@ -461,7 +499,7 @@ static void predictor_decompress_fir_adapt(int32_t *error_buffer,
 
             prev_value = buffer_out[i];
             error_value = error_buffer[i+1];
-            buffer_out[i+1] = SIGN_EXTENDED32((prev_value + error_value), readsamplesize);
+            buffer_out[i+1] = SIGN_EXTENDED32(((uint32_t)prev_value + error_value), readsamplesize);
         }
         return;
     }
@@ -470,11 +508,11 @@ static void predictor_decompress_fir_adapt(int32_t *error_buffer,
     if (predictor_coef_num > 0)
     {
         int i;
-        for (i = 0; i < predictor_coef_num; i++)
+        for (i = 0; i < predictor_coef_num && i + 1 < output_size; i++)
         {
             int32_t val;
 
-            val = buffer_out[i] + error_buffer[i+1];
+            val = (uint32_t)buffer_out[i] + error_buffer[i+1];
 
             val = SIGN_EXTENDED32(val, readsamplesize);
 
@@ -508,19 +546,20 @@ static void predictor_decompress_fir_adapt(int32_t *error_buffer,
              i++)
         {
             int j;
-            int sum = 0;
+            uint32_t sum = 0;
             int outval;
             int error_val = error_buffer[i];
 
             for (j = 0; j < predictor_coef_num; j++)
             {
-                sum += (buffer_out[predictor_coef_num-j] - buffer_out[0]) *
+                sum += ((uint32_t)buffer_out[predictor_coef_num-j] - buffer_out[0]) *
                        predictor_coef_table[j];
             }
 
-            outval = (1 << (predictor_quantitization-1)) + sum;
-            outval = outval >> predictor_quantitization;
-            outval = outval + buffer_out[0] + error_val;
+            if (predictor_quantitization > 0)
+                sum += 1u << (predictor_quantitization-1);
+            outval = (int32_t)sum >> predictor_quantitization;
+            outval = (uint32_t)outval + buffer_out[0] + error_val;
             outval = SIGN_EXTENDED32(outval, readsamplesize);
 
             buffer_out[predictor_coef_num+1] = outval;
@@ -531,15 +570,15 @@ static void predictor_decompress_fir_adapt(int32_t *error_buffer,
 
                 while (predictor_num >= 0 && error_val > 0)
                 {
-                    int val = buffer_out[0] - buffer_out[predictor_coef_num - predictor_num];
+                    int val = (uint32_t)buffer_out[0] - buffer_out[predictor_coef_num - predictor_num];
                     int sign = SIGN_ONLY(val);
 
                     predictor_coef_table[predictor_num] -= sign;
 
-                    val *= sign; /* absolute value */
+                    val = (uint32_t)val * sign; /* absolute value */
 
-                    error_val -= ((val >> predictor_quantitization) *
-                                  (predictor_coef_num - predictor_num));
+                    error_val -= (uint32_t)(val >> predictor_quantitization) *
+                                 (predictor_coef_num - predictor_num);
 
                     predictor_num--;
                 }
@@ -550,15 +589,15 @@ static void predictor_decompress_fir_adapt(int32_t *error_buffer,
 
                 while (predictor_num >= 0 && error_val < 0)
                 {
-                    int val = buffer_out[0] - buffer_out[predictor_coef_num - predictor_num];
+                    int val = (uint32_t)buffer_out[0] - buffer_out[predictor_coef_num - predictor_num];
                     int sign = - SIGN_ONLY(val);
 
                     predictor_coef_table[predictor_num] -= sign;
 
-                    val *= sign; /* neg value */
+                    val = (uint32_t)val * sign; /* neg value */
 
-                    error_val -= ((val >> predictor_quantitization) *
-                                  (predictor_coef_num - predictor_num));
+                    error_val -= (uint32_t)(val >> predictor_quantitization) *
+                                 (predictor_coef_num - predictor_num);
 
                     predictor_num--;
                 }
@@ -591,8 +630,8 @@ static void deinterlace_16(int32_t *buffer_a, int32_t *buffer_b,
             difference = buffer_b[i];
 
 
-            right = midright - ((difference * interlacing_leftweight) >> interlacing_shift);
-            left = right + difference;
+            right = (uint32_t)midright - ((int32_t)((uint32_t)difference * interlacing_leftweight) >> interlacing_shift);
+            left = (uint32_t)right + difference;
 
             /* output is always little endian */
             if (host_bigendian)
@@ -651,8 +690,8 @@ static void deinterlace_24(int32_t *buffer_a, int32_t *buffer_b,
             midright = buffer_a[i];
             difference = buffer_b[i];
 
-            right = midright - ((difference * interlacing_leftweight) >> interlacing_shift);
-            left = right + difference;
+            right = (uint32_t)midright - ((int32_t)((uint32_t)difference * interlacing_leftweight) >> interlacing_shift);
+            left = (uint32_t)right + difference;
 
             if (uncompressed_bytes)
             {
@@ -707,7 +746,7 @@ static void deinterlace_24(int32_t *buffer_a, int32_t *buffer_b,
 }
 
 void alac_decode_frame(alac_file *alac,
-                       unsigned char *inbuffer,
+                       unsigned char *inbuffer, int inputsize,
                        void *outbuffer, int *outputsize)
 {
     int channels;
@@ -715,6 +754,8 @@ void alac_decode_frame(alac_file *alac,
 
     /* setup the stream */
     alac->input_buffer = inbuffer;
+    alac->input_buffer_start = inbuffer;
+    alac->input_buffer_end = inbuffer + inputsize;
     alac->input_buffer_bitaccumulator = 0;
 
     channels = readbits(alac, 3);
@@ -750,10 +791,20 @@ void alac_decode_frame(alac_file *alac,
             /* now read the number of samples,
              * as a 32bit integer */
             outputsamples = readbits(alac, 32);
+            if ((uint32_t)outputsamples > alac->setinfo_max_samples_per_frame)
+            {
+                *outputsize = 0;
+                return;
+            }
             *outputsize = outputsamples * alac->bytespersample;
         }
 
         readsamplesize = alac->setinfo_sample_size - (uncompressed_bytes * 8);
+        if (readsamplesize < 1 || readsamplesize > 32)
+        {
+            *outputsize = 0;
+            return;
+        }
 
         if (!isnotcompressed)
         { /* so it is compressed */
@@ -927,10 +978,20 @@ void alac_decode_frame(alac_file *alac,
             /* now read the number of samples,
              * as a 32bit integer */
             outputsamples = readbits(alac, 32);
+            if ((uint32_t)outputsamples > alac->setinfo_max_samples_per_frame)
+            {
+                *outputsize = 0;
+                return;
+            }
             *outputsize = outputsamples * alac->bytespersample;
         }
 
         readsamplesize = alac->setinfo_sample_size - (uncompressed_bytes * 8) + 1;
+        if (readsamplesize < 1 || readsamplesize > 32)
+        {
+            *outputsize = 0;
+            return;
+        }
 
         if (!isnotcompressed)
         { /* compressed */
@@ -950,6 +1011,11 @@ void alac_decode_frame(alac_file *alac,
 
             interlacing_shift = readbits(alac, 8);
             interlacing_leftweight = readbits(alac, 8);
+            if (interlacing_shift > 31)
+            {
+                *outputsize = 0;
+                return;
+            }
 
             /******** channel 1 ***********/
             prediction_type_a = readbits(alac, 4);

@@ -102,6 +102,12 @@ get_fmtp_info(ALACSpecificConfig *config, const char *fmtp)
 	config->sampleRate = intarr[11];
 
 	/* Validate supported audio types */
+	if (config->frameLength < 1 || config->frameLength > 4096) {
+		return -4;
+	}
+	if (config->kb > 30) {
+		return -5;
+	}
 	if (config->bitDepth != 16) {
 		return -2;
 	}
@@ -279,9 +285,9 @@ raop_buffer_queue(raop_buffer_t *raop_buffer, unsigned char *data, unsigned shor
 	entry->flags = data[0];
 	entry->type = data[1];
 	entry->seqnum = seqnum;
-	entry->timestamp = (data[4] << 24) | (data[5] << 16) |
+	entry->timestamp = ((uint32_t)data[4] << 24) | (data[5] << 16) |
 	                   (data[6] << 8) | data[7];
-	entry->ssrc = (data[8] << 24) | (data[9] << 16) |
+	entry->ssrc = ((uint32_t)data[8] << 24) | (data[9] << 16) |
 	              (data[10] << 8) | data[11];
 	entry->available = 1;
 
@@ -294,7 +300,7 @@ raop_buffer_queue(raop_buffer_t *raop_buffer, unsigned char *data, unsigned shor
 
 	/* Decode ALAC audio data */
 	outputlen = entry->audio_buffer_size;
-	alac_decode_frame(raop_buffer->alac, packetbuf,
+	alac_decode_frame(raop_buffer->alac, packetbuf, datalen-12,
 	                  entry->audio_buffer, &outputlen);
 	entry->audio_buffer_len = outputlen;
 
