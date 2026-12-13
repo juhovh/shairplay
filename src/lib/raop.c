@@ -236,6 +236,11 @@ conn_request(void *ptr, http_request_t *request, http_response_t **response)
 		handler = &raop_handler_announce;
 	} else if (!strcmp(method, "SETUP")) {
 		handler = &raop_handler_setup;
+	} else if ((!strcmp(method, "GET_PARAMETER") || !strcmp(method, "SET_PARAMETER")) &&
+	           !http_request_get_header(request, "Content-Type")) {
+		http_response_destroy(*response);
+		*response = http_response_init("RTSP/1.0", 451, "Parameter Not Understood");
+		http_response_add_header(*response, "CSeq", cseq);
 	} else if (!strcmp(method, "GET_PARAMETER")) {
 		handler = &raop_handler_get_parameter;
 	} else if (!strcmp(method, "SET_PARAMETER")) {
