@@ -435,8 +435,7 @@ raop_rtp_thread_udp(void *arg)
 				logger_log(raop_rtp->logger, LOGGER_DEBUG, "Got control packet of type 0x%02x", type);
 				if (type == 0x56) {
 					/* Handle resent data packet */
-					int ret = raop_buffer_queue(raop_rtp->buffer, packet+4, packetlen-4, 1);
-					assert(ret >= 0);
+					raop_buffer_queue(raop_rtp->buffer, packet+4, packetlen-4, 1);
 				}
 			}
 		} else if (FD_ISSET(raop_rtp->tsock, &rfds)) {
@@ -447,13 +446,11 @@ raop_rtp_thread_udp(void *arg)
 			                     (struct sockaddr *)&saddr, &saddrlen);
 			if (packetlen >= 12) {
 				int no_resend = (raop_rtp->control_rport == 0);
-				int ret;
 
 				const void *audiobuf;
 				int audiobuflen;
 
-				ret = raop_buffer_queue(raop_rtp->buffer, packet, packetlen, 1);
-				assert(ret >= 0);
+				raop_buffer_queue(raop_rtp->buffer, packet, packetlen, 1);
 
 				/* Decode all frames in queue */
 				while ((audiobuf = raop_buffer_dequeue(raop_rtp->buffer, &audiobuflen, no_resend))) {
@@ -574,8 +571,7 @@ raop_rtp_thread_tcp(void *arg)
 			}
 
 			/* Packet is valid, process it */
-			ret = raop_buffer_queue(raop_rtp->buffer, packet+4, rtplen, 0);
-			assert(ret >= 0);
+			raop_buffer_queue(raop_rtp->buffer, packet+4, rtplen, 0);
 
 			/* Remove processed bytes from packet buffer */
 			memmove(packet, packet+4+rtplen, packetlen-rtplen);
