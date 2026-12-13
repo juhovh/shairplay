@@ -792,6 +792,11 @@ void alac_decode_frame(alac_file *alac,
         }
 
         readsamplesize = alac->setinfo_sample_size - (uncompressed_bytes * 8);
+        if (readsamplesize < 1 || readsamplesize > 32)
+        {
+            *outputsize = 0;
+            return;
+        }
 
         if (!isnotcompressed)
         { /* so it is compressed */
@@ -974,6 +979,11 @@ void alac_decode_frame(alac_file *alac,
         }
 
         readsamplesize = alac->setinfo_sample_size - (uncompressed_bytes * 8) + 1;
+        if (readsamplesize < 1 || readsamplesize > 32)
+        {
+            *outputsize = 0;
+            return;
+        }
 
         if (!isnotcompressed)
         { /* compressed */
@@ -993,6 +1003,11 @@ void alac_decode_frame(alac_file *alac,
 
             interlacing_shift = readbits(alac, 8);
             interlacing_leftweight = readbits(alac, 8);
+            if (interlacing_shift > 31)
+            {
+                *outputsize = 0;
+                return;
+            }
 
             /******** channel 1 ***********/
             prediction_type_a = readbits(alac, 4);
