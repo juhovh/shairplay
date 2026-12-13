@@ -115,11 +115,12 @@ on_body(http_parser *parser, const char *at, size_t length)
 {
 	http_request_t *request = parser->data;
 
-	request->data = realloc(request->data, request->datalen+length);
+	request->data = realloc(request->data, request->datalen+length+1);
 	assert(request->data);
 
 	memcpy(request->data+request->datalen, at, length);
 	request->datalen += length;
+	request->data[request->datalen] = '\0';
 	return 0;
 }
 
