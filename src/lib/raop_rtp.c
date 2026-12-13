@@ -150,6 +150,7 @@ raop_rtp_init(logger_t *logger, raop_callbacks_t *callbacks, const char *remote,
 		return NULL;
 	}
 	if (raop_rtp_parse_remote(raop_rtp, remote) < 0) {
+		raop_buffer_destroy(raop_rtp->buffer);
 		free(raop_rtp);
 		return NULL;
 	}
