@@ -247,9 +247,13 @@ base64_decode(base64_t *base64, unsigned char **dst, const char *src, int srclen
 
 		if (a == BASE64_INVALID || b == BASE64_INVALID ||
 		    c == BASE64_INVALID || d == BASE64_INVALID) {
+			free(inbuf);
+			free(outbuf);
 			return -5;
 		}
 		if (a == BASE64_PADDING || b == BASE64_PADDING) {
+			free(inbuf);
+			free(outbuf);
 			return -6;
 		}
 
