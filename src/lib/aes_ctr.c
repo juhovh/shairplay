@@ -45,7 +45,6 @@ AES_ctr_set_key(AES_CTR_CTX *ctx, const uint8_t *key, const uint8_t *nonce, AES_
 void
 AES_ctr_encrypt(AES_CTR_CTX *ctx, const uint8_t *msg, uint8_t *out, int length)
 {
-	unsigned char block[16];
 	int msgidx, i;
 
 	assert(ctx);
