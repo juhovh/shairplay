@@ -244,7 +244,9 @@ raop_handler_setup(raop_conn_t *conn,
 	}
 
 	transport = http_request_get_header(request, "Transport");
-	assert(transport);
+	if (!transport) {
+		return;
+	}
 
 	logger_log(conn->raop->logger, LOGGER_INFO, "Transport: %s", transport);
 	use_udp = strncmp(transport, "RTP/AVP/TCP", 11);
