@@ -135,15 +135,31 @@ void alac_set_info(alac_file *alac, char *inputbuffer)
 
 /* stream reading */
 
+/* returns the input byte at offset, or 0 past the end of the input */
+static unsigned char input_byte(alac_file *alac, int offset)
+{
+    if (alac->input_buffer_end - alac->input_buffer <= offset)
+        return 0;
+    return alac->input_buffer[offset];
+}
+
+/* advances the input by bytes, but not past its end */
+static void input_advance(alac_file *alac, int bytes)
+{
+    if (bytes > alac->input_buffer_end - alac->input_buffer)
+        bytes = alac->input_buffer_end - alac->input_buffer;
+    alac->input_buffer += bytes;
+}
+
 /* supports reading 1 to 16 bits, in big endian format */
 static uint32_t readbits_16(alac_file *alac, int bits)
 {
     uint32_t result;
     int new_accumulator;
 
-    result = (alac->input_buffer[0] << 16) |
-             (alac->input_buffer[1] << 8) |
-             (alac->input_buffer[2]);
+    result = (input_byte(alac, 0) << 16) |
+             (input_byte(alac, 1) << 8) |
+             (input_byte(alac, 2));
 
     /* shift left by the number of bits we've already read,
      * so that the top 'n' bits of the 24 bits we read will
@@ -159,7 +175,7 @@ static uint32_t readbits_16(alac_file *alac, int bits)
     new_accumulator = (alac->input_buffer_bitaccumulator + bits);
 
     /* increase the buffer pointer if we've read over n bytes. */
-    alac->input_buffer += (new_accumulator >> 3);
+    input_advance(alac, new_accumulator >> 3);
 
     /* and the remainder goes back into the bit accumulator */
     alac->input_buffer_bitaccumulator = (new_accumulator & 7);
@@ -171,6 +187,9 @@ static uint32_t readbits_16(alac_file *alac, int bits)
 static uint32_t readbits(alac_file *alac, int bits)
 {
     int32_t result = 0;
+
+    if (bits <= 0)
+        return 0;
 
     if (bits > 16)
     {
@@ -189,7 +208,7 @@ static int readbit(alac_file *alac)
     int result;
     int new_accumulator;
 
-    result = alac->input_buffer[0];
+    result = input_byte(alac, 0);
 
     result = result << alac->input_buffer_bitaccumulator;
 
@@ -197,7 +216,7 @@ static int readbit(alac_file *alac)
 
     new_accumulator = (alac->input_buffer_bitaccumulator + 1);
 
-    alac->input_buffer += (new_accumulator / 8);
+    input_advance(alac, new_accumulator / 8);
 
     alac->input_buffer_bitaccumulator = (new_accumulator % 8);
 
@@ -207,6 +226,13 @@ static int readbit(alac_file *alac)
 static void unreadbits(alac_file *alac, int bits)
 {
     int new_accumulator = (alac->input_buffer_bitaccumulator - bits);
+
+    if ((new_accumulator >> 3) < alac->input_buffer_start - alac->input_buffer)
+    {
+        alac->input_buffer = alac->input_buffer_start;
+        alac->input_buffer_bitaccumulator = 0;
+        return;
+    }
 
     alac->input_buffer += (new_accumulator >> 3);
 
@@ -710,7 +736,7 @@ static void deinterlace_24(int32_t *buffer_a, int32_t *buffer_b,
 }
 
 void alac_decode_frame(alac_file *alac,
-                       unsigned char *inbuffer,
+                       unsigned char *inbuffer, int inputsize,
                        void *outbuffer, int *outputsize)
 {
     int channels;
@@ -718,6 +744,8 @@ void alac_decode_frame(alac_file *alac,
 
     /* setup the stream */
     alac->input_buffer = inbuffer;
+    alac->input_buffer_start = inbuffer;
+    alac->input_buffer_end = inbuffer + inputsize;
     alac->input_buffer_bitaccumulator = 0;
 
     channels = readbits(alac, 3);

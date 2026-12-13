@@ -294,7 +294,7 @@ raop_buffer_queue(raop_buffer_t *raop_buffer, unsigned char *data, unsigned shor
 
 	/* Decode ALAC audio data */
 	outputlen = entry->audio_buffer_size;
-	alac_decode_frame(raop_buffer->alac, packetbuf,
+	alac_decode_frame(raop_buffer->alac, packetbuf, datalen-12,
 	                  entry->audio_buffer, &outputlen);
 	entry->audio_buffer_len = outputlen;
 

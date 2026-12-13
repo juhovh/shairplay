@@ -7,7 +7,7 @@ typedef struct alac_file alac_file;
 
 alac_file *alac_create(int samplesize, int numchannels);
 void alac_decode_frame(alac_file *alac,
-                       unsigned char *inbuffer,
+                       unsigned char *inbuffer, int inputsize,
                        void *outbuffer, int *outputsize);
 void alac_set_info(alac_file *alac, char *inputbuffer);
 void alac_allocate_buffers(alac_file *alac);
@@ -16,6 +16,8 @@ void alac_free(alac_file *alac);
 struct alac_file
 {
     unsigned char *input_buffer;
+    unsigned char *input_buffer_start;
+    unsigned char *input_buffer_end;
     int input_buffer_bitaccumulator; /* used so we can do arbitary
                                         bit reads */
 
