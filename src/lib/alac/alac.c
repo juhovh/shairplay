@@ -407,6 +407,9 @@ static void entropy_rice_decode(alac_file* alac,
             // note: blockSize is always 16bit
             blockSize = entropy_decode_value(alac, 16, k, rice_kmodifier_mask);
 
+            if (blockSize > outputSize - outputCount - 1)
+                blockSize = outputSize - outputCount - 1;
+
             // got blockSize 0s
             if (blockSize > 0)
             {
