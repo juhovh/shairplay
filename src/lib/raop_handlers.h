@@ -31,10 +31,9 @@ raop_handler_pairsetup(raop_conn_t *conn,
                        char **response_data, int *response_datalen)
 {
 	unsigned char public_key[32];
-	const char *data;
 	int datalen;
 
-	data = http_request_get_data(request, &datalen);
+	http_request_get_data(request, &datalen);
 	if (datalen != 32) {
 		logger_log(conn->raop->logger, LOGGER_ERR, "Invalid pair-setup data");
 		return;
