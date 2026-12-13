@@ -407,18 +407,18 @@ static void entropy_rice_decode(alac_file* alac,
         // note: don't use rice_kmodifier_mask here (set mask to 0xFFFFFFFF)
         decodedValue = entropy_decode_value(alac, readSampleSize, k, 0xFFFFFFFF);
 
-        decodedValue += signModifier;
-        finalValue = (decodedValue + 1) / 2; // inc by 1 and shift out sign bit
+        decodedValue = (uint32_t)decodedValue + signModifier;
+        finalValue = ((uint32_t)decodedValue + 1) >> 1; // inc by 1 and shift out sign bit
         if (decodedValue & 1) // the sign is stored in the low bit
-            finalValue *= -1;
+            finalValue = 0u - (uint32_t)finalValue;
 
         outputBuffer[outputCount] = finalValue;
 
         signModifier = 0;
 
         // update history
-        history += (decodedValue * rice_historymult)
-                - ((history * rice_historymult) >> 9);
+        history = (uint32_t)history + (uint32_t)decodedValue * rice_historymult
+                - (((uint32_t)history * rice_historymult) >> 9);
 
         if (decodedValue > 0xFFFF)
             history = 0xFFFF;
@@ -499,7 +499,7 @@ static void predictor_decompress_fir_adapt(int32_t *error_buffer,
 
             prev_value = buffer_out[i];
             error_value = error_buffer[i+1];
-            buffer_out[i+1] = SIGN_EXTENDED32((prev_value + error_value), readsamplesize);
+            buffer_out[i+1] = SIGN_EXTENDED32(((uint32_t)prev_value + error_value), readsamplesize);
         }
         return;
     }
@@ -512,7 +512,7 @@ static void predictor_decompress_fir_adapt(int32_t *error_buffer,
         {
             int32_t val;
 
-            val = buffer_out[i] + error_buffer[i+1];
+            val = (uint32_t)buffer_out[i] + error_buffer[i+1];
 
             val = SIGN_EXTENDED32(val, readsamplesize);
 
@@ -546,19 +546,20 @@ static void predictor_decompress_fir_adapt(int32_t *error_buffer,
              i++)
         {
             int j;
-            int sum = 0;
+            uint32_t sum = 0;
             int outval;
             int error_val = error_buffer[i];
 
             for (j = 0; j < predictor_coef_num; j++)
             {
-                sum += (buffer_out[predictor_coef_num-j] - buffer_out[0]) *
+                sum += ((uint32_t)buffer_out[predictor_coef_num-j] - buffer_out[0]) *
                        predictor_coef_table[j];
             }
 
-            outval = (1 << (predictor_quantitization-1)) + sum;
-            outval = outval >> predictor_quantitization;
-            outval = outval + buffer_out[0] + error_val;
+            if (predictor_quantitization > 0)
+                sum += 1u << (predictor_quantitization-1);
+            outval = (int32_t)sum >> predictor_quantitization;
+            outval = (uint32_t)outval + buffer_out[0] + error_val;
             outval = SIGN_EXTENDED32(outval, readsamplesize);
 
             buffer_out[predictor_coef_num+1] = outval;
@@ -569,15 +570,15 @@ static void predictor_decompress_fir_adapt(int32_t *error_buffer,
 
                 while (predictor_num >= 0 && error_val > 0)
                 {
-                    int val = buffer_out[0] - buffer_out[predictor_coef_num - predictor_num];
+                    int val = (uint32_t)buffer_out[0] - buffer_out[predictor_coef_num - predictor_num];
                     int sign = SIGN_ONLY(val);
 
                     predictor_coef_table[predictor_num] -= sign;
 
-                    val *= sign; /* absolute value */
+                    val = (uint32_t)val * sign; /* absolute value */
 
-                    error_val -= ((val >> predictor_quantitization) *
-                                  (predictor_coef_num - predictor_num));
+                    error_val -= (uint32_t)(val >> predictor_quantitization) *
+                                 (predictor_coef_num - predictor_num);
 
                     predictor_num--;
                 }
@@ -588,15 +589,15 @@ static void predictor_decompress_fir_adapt(int32_t *error_buffer,
 
                 while (predictor_num >= 0 && error_val < 0)
                 {
-                    int val = buffer_out[0] - buffer_out[predictor_coef_num - predictor_num];
+                    int val = (uint32_t)buffer_out[0] - buffer_out[predictor_coef_num - predictor_num];
                     int sign = - SIGN_ONLY(val);
 
                     predictor_coef_table[predictor_num] -= sign;
 
-                    val *= sign; /* neg value */
+                    val = (uint32_t)val * sign; /* neg value */
 
-                    error_val -= ((val >> predictor_quantitization) *
-                                  (predictor_coef_num - predictor_num));
+                    error_val -= (uint32_t)(val >> predictor_quantitization) *
+                                 (predictor_coef_num - predictor_num);
 
                     predictor_num--;
                 }
@@ -629,8 +630,8 @@ static void deinterlace_16(int32_t *buffer_a, int32_t *buffer_b,
             difference = buffer_b[i];
 
 
-            right = midright - ((difference * interlacing_leftweight) >> interlacing_shift);
-            left = right + difference;
+            right = (uint32_t)midright - ((int32_t)((uint32_t)difference * interlacing_leftweight) >> interlacing_shift);
+            left = (uint32_t)right + difference;
 
             /* output is always little endian */
             if (host_bigendian)
@@ -689,8 +690,8 @@ static void deinterlace_24(int32_t *buffer_a, int32_t *buffer_b,
             midright = buffer_a[i];
             difference = buffer_b[i];
 
-            right = midright - ((difference * interlacing_leftweight) >> interlacing_shift);
-            left = right + difference;
+            right = (uint32_t)midright - ((int32_t)((uint32_t)difference * interlacing_leftweight) >> interlacing_shift);
+            left = (uint32_t)right + difference;
 
             if (uncompressed_bytes)
             {
