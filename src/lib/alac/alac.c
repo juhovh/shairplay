@@ -473,7 +473,7 @@ static void predictor_decompress_fir_adapt(int32_t *error_buffer,
     if (predictor_coef_num > 0)
     {
         int i;
-        for (i = 0; i < predictor_coef_num; i++)
+        for (i = 0; i < predictor_coef_num && i + 1 < output_size; i++)
         {
             int32_t val;
 
